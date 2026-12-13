@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CircuitForge" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cf_window</item>
+        <item name="android:colorBackground">@color/cf_window</item>
+        <item name="android:statusBarColor">@color/cf_window</item>
+        <item name="android:navigationBarColor">@color/cf_panel</item>
+        <item name="android:colorAccent">@color/cf_accent</item>
+        <item name="android:colorPrimary">@color/cf_panel</item>
+        <item name="android:colorPrimaryDark">@color/cf_window</item>
+        <item name="android:textColorPrimary">@color/cf_text</item>
+        <item name="android:textColorSecondary">@color/cf_dim</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

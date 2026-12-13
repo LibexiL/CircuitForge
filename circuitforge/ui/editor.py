@@ -399,6 +399,7 @@ class EditorPage(QWidget):
     title_changed = Signal()
     browse_builds = Signal()
     saved = Signal()
+    view_mode_changed = Signal(str)
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -534,6 +535,11 @@ class EditorPage(QWidget):
             sc.setContext(Qt.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
 
+        sc = QShortcut(QKeySequence("M"), self)
+        sc.setContext(Qt.WidgetWithChildrenShortcut)
+        sc.activated.connect(lambda: self.set_view_mode("panels" if self.scene.view_mode == "models" else "models"))
+        self.set_view_mode(self.settings.get("view_mode", "panels"), save=False)
+
         self._reset_undo()
         self.timer = QTimer(self, interval=TICK_MS, timeout=self._tick)
         self.timer.start()
@@ -572,6 +578,16 @@ class EditorPage(QWidget):
         sep()
         btn("Tidy up", self.arrange, "Arrange parts left to right by power flow")
         btn("Fit", self.view.fit, "Fit the circuit in view (F)")
+        sep()
+        self.mode_buttons = {}
+        for mode, label, tip in (("panels", "Panels", "Show parts as labeled panels with every slot named"),
+                                 ("models", "Models", "Show parts as pictures of the real thing")):
+            b = QPushButton(label)
+            b.setCheckable(True)
+            b.setToolTip(tip + " (M toggles)")
+            b.clicked.connect(lambda _=False, m=mode: self.set_view_mode(m))
+            lay.addWidget(b)
+            self.mode_buttons[mode] = b
         lay.addStretch(1)
 
         lay.addWidget(_muted("Simulation", False))
@@ -596,6 +612,7 @@ class EditorPage(QWidget):
         self.path = path
         self.sim = Simulator(circuit, daytime=not self.day_btn.isChecked())
         self.scene.load(circuit, self.sim)
+        self.scene.refresh()
         self.dirty = False
         self._reset_undo()
         self.inspector.show_none()
@@ -781,6 +798,17 @@ class EditorPage(QWidget):
             self.inspector.show_wire(wires[0].wire_id)
         elif self.inspector.kind is not None:
             self.inspector.show_none()
+
+    def set_view_mode(self, mode: str, save: bool = True) -> None:
+        if mode not in ("panels", "models"):
+            mode = "panels"
+        for m, b in self.mode_buttons.items():
+            b.setChecked(m == mode)
+        if mode != self.scene.view_mode:
+            self.scene.set_view_mode(mode)
+        if save:
+            self.settings.set("view_mode", mode)
+            self.view_mode_changed.emit(mode)
 
     # ------------------------------------------------------------------ simulation
     def _toggle_day(self) -> None:

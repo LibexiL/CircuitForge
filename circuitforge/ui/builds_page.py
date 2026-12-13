@@ -116,6 +116,7 @@ class Card(QFrame):
 
 class BuildsPage(QWidget):
     open_requested = Signal(object, object)  # Circuit, Path | None
+    view_mode_changed = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -194,10 +195,17 @@ class BuildsPage(QWidget):
         self.preview_view = CircuitView(self.preview_scene)
         self.preview_view.setFixedHeight(320)
         dl.addWidget(self.preview_view)
+        hint_row = QHBoxLayout()
+        hint_row.setContentsMargins(16, 6, 12, 0)
         hint = QLabel("Live preview: double-click parts to try them.")
         hint.setObjectName("faint")
-        hint.setContentsMargins(16, 6, 16, 0)
-        dl.addWidget(hint)
+        hint_row.addWidget(hint, 1)
+        self.mode_btn = QPushButton("Models")
+        self.mode_btn.setCheckable(True)
+        self.mode_btn.setToolTip("Show the parts as pictures of the real thing")
+        self.mode_btn.clicked.connect(lambda on: self.set_view_mode("models" if on else "panels", emit=True))
+        hint_row.addWidget(self.mode_btn)
+        dl.addLayout(hint_row)
         self.info_scroll = QScrollArea()
         self.info_scroll.setWidgetResizable(True)
         dl.addWidget(self.info_scroll, 1)
@@ -366,6 +374,13 @@ class BuildsPage(QWidget):
         lab = QLabel(text.upper())
         lab.setObjectName("section")
         return lab
+
+    def set_view_mode(self, mode: str, emit: bool = False) -> None:
+        self.mode_btn.setChecked(mode == "models")
+        self.preview_scene.set_view_mode(mode)
+        QTimer.singleShot(0, self.preview_view.fit)
+        if emit:
+            self.view_mode_changed.emit(mode)
 
     def _preview_action(self, nid: str) -> None:
         if self.preview_sim and self.preview_sim.action(nid):

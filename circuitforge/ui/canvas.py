@@ -9,10 +9,13 @@ from PySide6.QtWidgets import (QGraphicsItem, QGraphicsObject, QGraphicsPathItem
                                QInputDialog, QMenu)
 
 from .. import components as C
+from .. import models as M
 from ..model import Circuit, CircuitError
 from ..sim import Simulator
-from ..ui_metrics import FOOTER, HEADER, NODE_WIDTH, ROW, node_height, port_y
+from ..ui_metrics import (ART_SCALE, ART_X, ART_Y, FOOTER, HEADER, MODEL_H, MODEL_W, NODE_WIDTH, ROW, model_port_y,
+                          node_height, port_y)
 from . import theme
+from .model_paint import paint_art
 
 PART_MIME = "application/x-circuitforge-part"
 PORT_R = 6.0
@@ -47,12 +50,19 @@ class PortItem(QGraphicsItem):
         self.powered = False
         self.hover = False
         self.setAcceptHoverEvents(True)
-        x = NODE_WIDTH if is_output else 0
-        self.setPos(x, port_y(index))
+        self.place()
         self.setZValue(2)
         names = node.defn.outputs if is_output else node.defn.inputs
         self.setToolTip(names[index])
         self.setCursor(Qt.CrossCursor)
+
+    def place(self) -> None:
+        defn = self.node.defn
+        if self.node.cscene.view_mode == "models":
+            n = len(defn.outputs if self.is_output else defn.inputs)
+            self.setPos(MODEL_W if self.is_output else 0, model_port_y(self.index, n))
+        else:
+            self.setPos(NODE_WIDTH if self.is_output else 0, port_y(self.index))
 
     def boundingRect(self) -> QRectF:
         r = PORT_R + 4
@@ -91,7 +101,9 @@ class NodeItem(QGraphicsObject):
         self.node_id = node_id
         n = scene.circuit.nodes[node_id]
         self.defn = n.defn
-        self.h = node_height(self.defn)
+        self.art = M.model(self.defn.id)
+        self.spins = M.has_spin(self.art)
+        self.vals: dict = dict(n.params)
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges
                       | (QGraphicsItem.ItemIsMovable if not scene.read_only else QGraphicsItem.GraphicsItemFlag(0)))
         self.setAcceptHoverEvents(True)
@@ -108,11 +120,32 @@ class NodeItem(QGraphicsObject):
     def node(self):
         return self.cscene.circuit.nodes[self.node_id]
 
+    @property
+    def models(self) -> bool:
+        return self.cscene.view_mode == "models"
+
+    @property
+    def w(self) -> float:
+        return MODEL_W if self.models else NODE_WIDTH
+
+    @property
+    def h(self) -> float:
+        return MODEL_H if self.models else node_height(self.defn)
+
+    def relayout(self) -> None:
+        self.prepareGeometryChange()
+        for port in self.inputs + self.outputs:
+            port.place()
+        self.update()
+
     def boundingRect(self) -> QRectF:
-        return QRectF(-PORT_R - 6, -4, NODE_WIDTH + 2 * PORT_R + 12, self.h + 8)
+        return QRectF(-PORT_R - 6, -4, self.w + 2 * PORT_R + 12, self.h + 8)
 
     def paint(self, p: QPainter, option, widget=None) -> None:
         p.setRenderHint(QPainter.Antialiasing)
+        if self.models:
+            self._paint_model(p)
+            return
         body = QRectF(0, 0, NODE_WIDTH, self.h)
         cat = QColor(self.defn.color)
         status_col = QColor(STATUS_COLORS.get(self.status, theme.FAINT))
@@ -177,8 +210,56 @@ class NodeItem(QGraphicsObject):
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(body, 10, 10)
 
-    def set_state(self, status: str, text: str, ins: list[int], outs: list[int]) -> None:
+    def _paint_model(self, p: QPainter) -> None:
+        status_col = QColor(STATUS_COLORS.get(self.status, theme.FAINT))
+        sel = self.isSelected()
+        if sel or self.status == "under":
+            p.setPen(QPen(QColor(theme.ACCENT if sel else theme.WARN), 1.6, Qt.DashLine if not sel else Qt.SolidLine))
+            p.setBrush(QColor(242, 193, 78, 18) if sel else Qt.NoBrush)
+            p.drawRoundedRect(QRectF(2, 0, MODEL_W - 4, MODEL_H), 12, 12)
+
+        # the picture, dimmed while it has no power
+        p.save()
+        p.translate(ART_X, ART_Y)
+        p.scale(ART_SCALE, ART_SCALE)
+        if self.status in ("off", "under"):
+            p.setOpacity(0.55)
+        paint_art(p, self.art, self.status, self.vals)
+        p.restore()
+
+        # slot labels where a side has more than one slot
+        p.setFont(_font(7))
+        p.setPen(QColor(theme.FAINT))
+        for names, is_out in ((self.defn.inputs, False), (self.defn.outputs, True)):
+            if len(names) < 2:
+                continue
+            for i, name in enumerate(names):
+                y = model_port_y(i, len(names))
+                short = M.SHORT_PORTS.get(name, name)
+                if is_out:
+                    p.drawText(QRectF(MODEL_W - 46, y - 7, 36, 14), Qt.AlignRight | Qt.AlignVCenter, short)
+                else:
+                    p.drawText(QRectF(10, y - 7, 36, 14), Qt.AlignLeft | Qt.AlignVCenter, short)
+
+        # name and status under the picture
+        p.setFont(_font(8.5, True))
+        fm = QFontMetricsF(p.font())
+        p.setPen(QColor(theme.TEXT))
+        p.drawText(QRectF(4, MODEL_H - 34, MODEL_W - 8, 16), Qt.AlignCenter,
+                   fm.elidedText(self.node.title, Qt.ElideRight, MODEL_W - 8))
+        p.setFont(_font(7.5, self.status == "under"))
+        fm = QFontMetricsF(p.font())
+        p.setPen(status_col if self.status in ("on", "open", "under", "charging") else QColor(theme.MUTED))
+        p.drawText(QRectF(4, MODEL_H - 19, MODEL_W - 8, 14), Qt.AlignCenter,
+                   fm.elidedText(self.text, Qt.ElideRight, MODEL_W - 8))
+
+    def set_state(self, status: str, text: str, ins: list[int], outs: list[int], vals: dict | None = None) -> None:
         changed = status != self.status or text != self.text
+        if vals is not None and vals != self.vals:
+            self.vals = vals
+            changed = True
+        if self.models and self.spins and status in M.ON_STATES:
+            changed = True
         self.status, self.text = status, text
         for port, v in zip(self.inputs, ins):
             if port.powered != (v > 0):
@@ -314,6 +395,7 @@ class CircuitScene(QGraphicsScene):
         self._drag_port: PortItem | None = None
         self._drag_path: QGraphicsPathItem | None = None
         self._press_positions: dict[str, QPointF] = {}
+        self.view_mode = "panels"
         self.setBackgroundBrush(QColor(theme.CANVAS))
         self.setSceneRect(-4000, -4000, 8000, 8000)
 
@@ -353,9 +435,20 @@ class CircuitScene(QGraphicsScene):
         for nid, item in self.nodes.items():
             st = self.sim.states.get(nid)
             if st:
-                item.set_state(st.status, st.text, st.ins, st.outs)
+                vals = M.live_values(item.node, st) if self.view_mode == "models" else None
+                item.set_state(st.status, st.text, st.ins, st.outs, vals)
         for wid, item in self.wires.items():
             item.set_power(self.sim.wire_power.get(wid, 0))
+
+    def set_view_mode(self, mode: str) -> None:
+        if mode == self.view_mode:
+            return
+        self.view_mode = mode
+        for item in self.nodes.values():
+            item.relayout()
+        for item in self.wires.values():
+            item.update_path()
+        self.refresh()
 
     def update_wires_for(self, nid: str) -> None:
         for w in self.circuit.wires.values():
@@ -373,8 +466,9 @@ class CircuitScene(QGraphicsScene):
         if self.read_only:
             return None
         defn = C.get(part_id)
-        x = round((pos.x() - NODE_WIDTH / 2) / GRID) * GRID
-        y = round((pos.y() - node_height(defn) / 2) / GRID) * GRID
+        w, h = (MODEL_W, MODEL_H) if self.view_mode == "models" else (NODE_WIDTH, node_height(defn))
+        x = round((pos.x() - w / 2) / GRID) * GRID
+        y = round((pos.y() - h / 2) / GRID) * GRID
         node = self.circuit.add(part_id, x, y, label=self.circuit.default_label(part_id))
         item = self._add_node_item(node.id)
         self.clearSelection()

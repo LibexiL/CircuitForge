@@ -14,6 +14,7 @@ CircuitForge is a Windows app for designing [Rust](https://rust.facepunch.com/) 
 - **Premade builds**: 19 working circuits across base power, defense, doors and access, and lights and automation, each with a write-up and a parts list. Every one is tested against the simulator
 - **Part reference**: power use, output, storage, inputs and outputs for every part, plus a "how Rust power works" cheat sheet
 - **Power calculator**: count your devices, generators and batteries, set your server's day and night length, and see whether you make it through the night
+- **Panels or models**: switch the canvas between labeled panels (every slot named) and physical models, pictures of each part that light up, swing open, spin and fill as the simulation runs
 - **Save and share** builds as `.cfb` files. Double-click one to open it
 
 ## Premade builds
@@ -43,6 +44,13 @@ Power is in rW and battery storage in rWm (1 rW for a minute). The numbers come 
 - Root Combiners only add up root sources: generators, batteries or other Root Combiners.
 
 Game updates can change numbers. If something doesn't match what you see in game, open an issue.
+
+## Android
+The `android/` folder holds CircuitForge for Android: the same editor, premade builds, part reference, power calculator and models view, made for touch. It runs fully offline and needs no permissions.
+
+The phone app is HTML and JavaScript in `android/app/assets/www`, hosted by a small Kotlin activity. Its parts, builds and model drawings are exported from this repo's Python code by `tools/export_web.py`, and `tests/test_web.py` checks its simulator against the desktop one on every build.
+
+Build the APK with `bash android/build.sh` (needs Java 17+). Like SPCForge, it downloads the Kotlin compiler and Android build tools from GitHub into `android/.tools`, checked against fixed fingerprints, so no Android Studio is needed. The APK lands in `android/build/`.
 
 ## Running from source
 ```

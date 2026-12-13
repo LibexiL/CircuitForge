@@ -124,3 +124,26 @@ def test_reference_adds_to_editor(window):
     window.reference.add_requested.emit("sam_site")
     assert any(n.part == "sam_site" for n in window.editor.circuit.nodes.values())
     assert window.stack.currentIndex() == 0
+
+
+def test_models_view_toggle_and_wiring(window):
+    ed = window.editor
+    ed.set_view_mode("models")
+    assert window.builds.mode_btn.isChecked()
+    vp = ed.view.viewport()
+    bat = ed.circuit.nodes[ed.scene.add_part("battery_small", QPointF(0, 0))]
+    light = ed.circuit.nodes[ed.scene.add_part("ceiling_light", QPointF(400, 0))]
+    ed.view.fit()
+    QApplication.processEvents()
+    a = _port_pos(ed, ed.scene.nodes[bat.id].outputs[0])
+    b = _port_pos(ed, ed.scene.nodes[light.id].inputs[0])
+    QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+    QTest.mouseMove(vp, b)
+    QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+    assert len(ed.circuit.wires) == 1 and ed.sim.is_on(light.id)
+    # switching back keeps wires attached to the right slots
+    ed.set_view_mode("panels")
+    w = next(iter(ed.scene.wires.values()))
+    assert w.path().pointAtPercent(0) == ed.scene.nodes[bat.id].outputs[0].scene_point()
+    from circuitforge.config import Settings
+    assert Settings().get("view_mode") == "panels"

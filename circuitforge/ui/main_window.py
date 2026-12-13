@@ -78,6 +78,9 @@ class MainWindow(QMainWindow):
         self.editor.title_changed.connect(self._update_title)
         self.editor.browse_builds.connect(lambda: self.show_page(1))
         self.editor.saved.connect(self._saved)
+        self.editor.view_mode_changed.connect(self.builds.set_view_mode)
+        self.builds.view_mode_changed.connect(self.editor.set_view_mode)
+        self.builds.set_view_mode(self.editor.scene.view_mode)
         self.builds.open_requested.connect(self._open_from_library)
         self.reference.add_requested.connect(self._add_from_reference)
         self.calculator.want_editor_build.connect(

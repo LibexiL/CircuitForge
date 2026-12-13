@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cf_window">#111215</color>
+    <color name="cf_panel">#17191d</color>
+    <color name="cf_accent">#f2c14e</color>
+    <color name="cf_text">#eceef2</color>
+    <color name="cf_dim">#8f96a3</color>
+    <color name="cf_icon_bg">#211d14</color>
+</resources>

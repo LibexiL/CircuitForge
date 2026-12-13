@@ -18,3 +18,19 @@ def node_height(defn) -> float:
 
 def port_y(index: int) -> float:
     return HEADER + index * ROW + ROW / 2
+
+# ---- model view: the part's picture with its slots on either side
+MODEL_W = 170
+MODEL_H = 116
+ART_X, ART_Y, ART_SCALE = 40, 4, 0.9   # the 100 x 80 drawing box, scaled to 90 x 72
+PORT_GAP = 18
+
+
+def model_port_y(index: int, count: int) -> float:
+    center = ART_Y + 40 * ART_SCALE
+    return center - (count - 1) * PORT_GAP / 2 + index * PORT_GAP
+
+
+def layout_height(defn) -> float:
+    """Room a part needs in either view, so tidy-up works for both."""
+    return max(node_height(defn), MODEL_H)

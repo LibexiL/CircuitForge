@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>CircuitForge</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="appbar">
+  <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="2" y="2" width="96" height="96" rx="22" fill="#211d14" stroke="#3b331f" stroke-width="2"/>
+    <path d="M14 70h16l8 8h48M14 30h12l8-8h28" fill="none" stroke="#6b5a2e" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M58 12 28 56h20l-8 32 34-48H53l11-28z" fill="#f2c14e" stroke="#1d1503" stroke-width="2.2" stroke-linejoin="round"/>
+  </svg>
+  <div class="titles"><div class="apptitle">CircuitForge</div><div class="subtitle" id="subtitle">Editor</div></div>
+  <div class="actions" id="appbarActions"></div>
+</header>
+
+<main>
+  <section id="screen-editor" class="screen active">
+    <canvas id="editorCanvas"></canvas>
+    <div class="toolbar" id="editorToolbar">
+      <div class="seg" id="modeSeg"><button data-mode="panels">Panels</button><button data-mode="models">Models</button></div>
+      <button class="chip" id="dayBtn">☀ Day</button>
+      <button class="chip" id="speedBtn">1×</button>
+      <button class="chip icon" id="undoBtn" aria-label="Undo">↶</button>
+      <button class="chip icon" id="redoBtn" aria-label="Redo">↷</button>
+      <button class="chip" id="fitBtn">Fit</button>
+    </div>
+    <button class="warnpill" id="warnPill" hidden></button>
+    <div class="empty" id="editorEmpty">
+      <div class="emptytitle">Start a circuit</div>
+      <div class="muted">Tap + to add parts, or start from a premade build.</div>
+      <button class="primary" id="emptyBuilds">Browse premade builds</button>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <button class="fab" id="addBtn" aria-label="Add part">+</button>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section id="screen-builds" class="screen scroll">
+    <div class="pad">
+      <input class="search" id="buildSearch" type="search" placeholder="Search builds…">
+      <div class="chips" id="buildChips"></div>
+      <div id="buildList"></div>
+    </div>
+  </section>
+
+  <section id="screen-parts" class="screen scroll">
+    <div class="pad">
+      <details class="card basics" id="basics"><summary>How Rust power works</summary><div id="basicsBody"></div></details>
+      <input class="search" id="partSearch" type="search" placeholder="Search parts…">
+      <div class="chips" id="partChips"></div>
+      <div id="partList"></div>
+      <p class="faint small">Numbers from the official Rust Wiki, wiki.rustclash.com and the Rustrician wiki, for the game as of late 2026. Logic parts use no power since the March 2024 update.</p>
+    </div>
+  </section>
+
+  <section id="screen-power" class="screen scroll">
+    <div class="pad" id="powerBody"></div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs">
+  <button data-screen="editor" class="active"><svg viewBox="0 0 24 24"><path d="M4 6h6v5H4zM14 13h6v5h-6zM10 8.5h2.5a1.5 1.5 0 0 1 1.5 1.5v5.5"/></svg><span>Editor</span></button>
+  <button data-screen="builds"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Builds</span></button>
+  <button data-screen="parts"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 10h8M8 14h8M8 18h5"/></svg><span>Parts</span></button>
+  <button data-screen="power"><svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg><span>Power</span></button>
+</nav>
+
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden><div class="handle" id="sheetHandle"></div><div class="sheetbody" id="sheetBody"></div></div>
+<div class="page" id="page" hidden>
+  <div class="pagebar"><button class="back" id="pageBack" aria-label="Back">‹</button><div class="pagetitle" id="pageTitle"></div></div>
+  <div class="pagebody" id="pageBody"></div>
+</div>
+<input type="file" id="fileInput" accept=".cfb,.json,application/json" hidden>
+
+<script src="data.js"></script>
+<script src="sim.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

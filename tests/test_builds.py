@@ -87,3 +87,13 @@ def test_budget_from_circuit():
     assert bi.devices["auto_turret"] == 2
     assert bi.batteries["battery_large"] == 2
     assert bi.generators["wind_turbine"][0] == 1
+
+
+def test_every_part_has_a_model_drawing():
+    from circuitforge import models as M
+    for p in C.PARTS:
+        assert p.id in M.MODELS, p.id
+    assert M.check("on", "open", {}) and not M.check("on", "off", {})
+    assert M.check(["p:on", "!p:x"], "idle", {"on": True})
+    assert M.check("has:people", "on", {"people": 2}) and not M.check("has:people", "on", {"people": 0})
+    assert M.fill_text("{charge}%", {"charge": 40}) == "40%"

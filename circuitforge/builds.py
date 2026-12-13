@@ -24,13 +24,16 @@ class Build:
     notes: list[str] = field(default_factory=list)
     checks: list[tuple] = field(default_factory=list)
     circuit: Circuit = field(default_factory=Circuit)
+    feedback: set = field(default_factory=set)   # wires that loop back, left out of the layout
 
     # ---- building helpers ----
     def add(self, part: str, label: str = "", **params) -> Node:
         return self.circuit.add(part, label=label, params=params)
 
-    def wire(self, a: Node, a_port, b: Node, b_port=0) -> None:
-        self.circuit.connect(a.id, a_port, b.id, b_port)
+    def wire(self, a: Node, a_port, b: Node, b_port=0, feedback: bool = False) -> None:
+        w = self.circuit.connect(a.id, a_port, b.id, b_port)
+        if feedback:
+            self.feedback.add(w.id)
 
     def chain(self, *nodes: Node) -> None:
         """Wire each part's first output to the next part's Power In."""
@@ -47,7 +50,7 @@ class Build:
 def _finish(b: Build) -> Build:
     b.circuit.name = b.name
     b.circuit.description = b.summary
-    b.circuit.auto_layout()
+    b.circuit.auto_layout(skip=b.feedback)
     return b
 
 
@@ -346,8 +349,8 @@ def _builds() -> list[Build]:
     b.wire(sp, 0, swa); b.wire(sp, 1, swb)
     b.chain(swa, bla, da)
     b.chain(swb, blb, db)
-    b.wire(da, "Passthrough", blb, "Block Passthrough")
-    b.wire(db, "Passthrough", bla, "Block Passthrough")
+    b.wire(da, "Passthrough", blb, "Block Passthrough", feedback=True)
+    b.wire(db, "Passthrough", bla, "Block Passthrough", feedback=True)
     b.checks = [("off", ["Door A", "Door B"]), ("act", "Switch A"), ("on", ["Door A"]),
                 ("act", "Switch B"), ("off", ["Door B"]), ("on", ["Door A"]),
                 ("act", "Switch A"), ("on", ["Door B"]), ("off", ["Door A"])]

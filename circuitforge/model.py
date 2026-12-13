@@ -163,15 +163,47 @@ class Circuit:
         return counts
 
     # ---------- layout ----------
-    def auto_layout(self, col_gap: float = 250.0, row_gap: float = 30.0) -> None:
+    def auto_layout(self, col_gap: float = 250.0, row_gap: float = 30.0, skip: set[str] | frozenset = frozenset()) -> None:
         """Arrange parts left to right by how far they are from a power source."""
-        from .ui_metrics import node_height
+        from .ui_metrics import layout_height as node_height
 
+        # Ignore wires that loop back (feedback), then place each part one column right of its furthest feeder.
+        outgoing: dict[str, list[str]] = {nid: [] for nid in self.nodes}
+        incoming: dict[str, int] = {nid: 0 for nid in self.nodes}
+        for w in self.wires.values():
+            if w.id in skip:
+                continue
+            if w.src in outgoing and w.dst in incoming:
+                outgoing[w.src].append(w.dst)
+                incoming[w.dst] += 1
+        back: set[tuple[str, str]] = set()
+        state: dict[str, int] = {}
+
+        def visit(start: str) -> None:
+            stack = [(start, iter(outgoing[start]))]
+            state[start] = 1
+            while stack:
+                nid, it = stack[-1]
+                nxt = next(it, None)
+                if nxt is None:
+                    state[nid] = 2
+                    stack.pop()
+                elif state.get(nxt) == 1:
+                    back.add((nid, nxt))
+                elif nxt not in state:
+                    state[nxt] = 1
+                    stack.append((nxt, iter(outgoing[nxt])))
+
+        for nid in [n for n in self.nodes if incoming[n] == 0] + list(self.nodes):
+            if nid not in state:
+                visit(nid)
         depth: dict[str, int] = {nid: 0 for nid in self.nodes}
         for _ in range(len(self.nodes) + 1):
             changed = False
             for w in self.wires.values():
-                if w.src in depth and w.dst in depth and depth[w.dst] < depth[w.src] + 1 and depth[w.src] < len(self.nodes):
+                if w.id in skip or (w.src, w.dst) in back or w.src not in depth or w.dst not in depth:
+                    continue
+                if depth[w.dst] < depth[w.src] + 1:
                     depth[w.dst] = depth[w.src] + 1
                     changed = True
             if not changed:
