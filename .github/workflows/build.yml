@@ -1,0 +1,114 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a release for the version in circuitforge/__init__.py"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pyinstaller
+
+      - name: Test
+        run: python -m pytest -q tests
+
+      - name: Work out the release tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        shell: bash
+        run: |
+          APP_VERSION=$(python -c "import circuitforge; print(circuitforge.__version__)")
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then TAG="$GITHUB_REF_NAME"; else TAG="v${APP_VERSION}"; fi
+          if [ "$TAG" != "v${APP_VERSION}" ]; then
+            echo "::error::Tag $TAG doesn't match circuitforge.__version__ (${APP_VERSION}). Bump __version__ first."
+            exit 1
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Build CircuitForge.exe
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name CircuitForge
+          --icon assets/circuitforge.ico
+          run_circuitforge.py
+
+      - name: Check the built exe starts
+        shell: pwsh
+        run: |
+          Remove-Item Env:QT_QPA_PLATFORM
+          $env:CIRCUITFORGE_HOME = "$env:RUNNER_TEMP\circuitforge-smoke"
+          $p = Start-Process dist/CircuitForge/CircuitForge.exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) { throw "CircuitForge.exe exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "CircuitForge.exe started and kept running"
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup didn't install" }
+          $ver = python -c "import circuitforge; print(circuitforge.__version__)"
+          & $iscc "/DMyAppVersion=$ver" installer\circuitforge.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          "SETUP=dist/CircuitForge-Setup-v$ver.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Check the installer works silently
+        shell: pwsh
+        run: |
+          $p = Start-Process $env:SETUP -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/CURRENTUSER" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\CircuitForge\CircuitForge.exe"
+          if (-not (Test-Path $exe)) { throw "CircuitForge.exe wasn't installed to $exe" }
+          $key = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -eq "CircuitForge" }
+          if (-not $key) { throw "CircuitForge isn't listed in Apps & features" }
+          Write-Host "Installed $($key.DisplayName) $($key.DisplayVersion) to $($key.InstallLocation)"
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $ver = python -c "import circuitforge; print(circuitforge.__version__)"
+          Compress-Archive -Path dist/CircuitForge -DestinationPath "dist/CircuitForge-v$ver-win64.zip"
+          "ZIP=dist/CircuitForge-v$ver-win64.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: CircuitForge-win64
+          path: |
+            ${{ env.SETUP }}
+            ${{ env.ZIP }}
+
+      - name: Publish release
+        if: env.RELEASE_TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="release-notes/${RELEASE_TAG}.md"
+          if [ -f "$NOTES" ]; then NOTE_ARGS=(--notes-file "$NOTES"); else NOTE_ARGS=(--generate-notes); fi
+          gh release create "$RELEASE_TAG" "$SETUP" "$ZIP" --title "CircuitForge $RELEASE_TAG" --target "$GITHUB_SHA" "${NOTE_ARGS[@]}"
