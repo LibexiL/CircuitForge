@@ -276,6 +276,7 @@ def _seismic():
 def _storage_monitor():
     return [R(28, 22, 44, 34, PLASTIC, r=5), R(33, 27, 34, 22, SCREEN, r=3),
             *[R(37 + i * 8, 44 - h, 5, h, "#2f5a44", None, on_fill=BLUE) for i, h in enumerate((8, 14, 10, 6))],
+            G(50, 38, 22, BLUE, "p:_pulse"),
             L(50, 56, 50, 66, METAL_D, 3), R(40, 64, 20, 6, METAL_DD, r=2)]
 
 
@@ -490,6 +491,54 @@ def _telephone():
             *[C(42 + (i % 3) * 8, 50 + (i // 3) * 7, 2, METAL_D, None) for i in range(6)]]
 
 
+def _tripod_spot():
+    return [P([(56, 26), (96, 14), (96, 46), (56, 36)], "#fff4c440", None, when="on"), L(48, 40, 30, 76, METAL_DD, 2.5),
+            L(48, 40, 50, 76, METAL_DD, 2.5), L(48, 40, 66, 76, METAL_DD, 2.5), R(36, 22, 22, 18, "#3a3f47", r=4),
+            C(56, 31, 6, METAL_D, None, on_fill=LIGHT)]
+
+
+def _fairy():
+    pts = [(8 + i * 4.2, 34 + 8 * math.sin(i / 2.5)) for i in range(21)]
+    return [P(pts, None, "#2a2e33", 1.2, closed=False), *[C(x, y + 3, 2, LED_OFF, None, on_fill="#fff1b8") for x, y in pts[::2]],
+            G(50, 38, 36, LIGHT, "on")]
+
+
+def _christmas():
+    pts = [(8 + i * 4.2, 30 + 10 * math.sin(i / 3.2)) for i in range(21)]
+    cols = [RED, GREEN, BLUE, YELLOW, "#e57cd8"]
+    return [P(pts, None, "#1f4d2a", 1.6, closed=False),
+            *[E(x, y + 5, 2.6, 4, LED_OFF, None, on_fill=cols[i % 5]) for i, (x, y) in enumerate(pts[::2])],
+            G(50, 38, 36, "#ff8fb1", "on")]
+
+
+def _neon(text, w, size, color="#ff4fd8", frames=0):
+    x0 = 50 - w / 2
+    items = [G(50, 40, w * 0.7, color, "on"), R(x0, 22, w, 36, "#15171b", "#2a2e36", r=6),
+             T(50, 46, text, size, "#4a3446", on_color=color)]
+    for i in range(frames):
+        items.append(C(50 - (frames - 1) * 5 + i * 10, 54, 2, LED_OFF, None, on_fill=color))
+    return items
+
+
+def _reactive_target():
+    return [L(50, 62, 50, 76, METAL_DD, 3), R(38, 72, 24, 5, METAL_DD, r=2),
+            C(50, 34, 22, WHITE, when="!p:down"), C(50, 34, 15, RED, None, when="!p:down"),
+            C(50, 34, 8, WHITE, None, when="!p:down"), C(50, 34, 3, RED, None, when="!p:down"),
+            E(50, 62, 24, 5, WHITE, when="p:down"), E(50, 62, 16, 3, RED, None, when="p:down"),
+            C(76, 22, 3, LED_OFF, None, on_fill=GREEN)]
+
+
+def _storage_adaptor():
+    return [R(30, 30, 40, 26, "#4d5560", r=4), R(36, 36, 28, 14, "#2a2e33", r=2), L(50, 56, 50, 72, "#7a6a3a", 6),
+            C(62, 34, 2, LED_OFF, None, on_fill=GREEN), L(30, 43, 20, 43, "#7a6a3a", 6)]
+
+
+def _fluid_switch():
+    return [L(8, 48, 92, 48, "#2d5f8f", 8), R(36, 36, 28, 24, METAL_D, r=4), L(50, 36, 50, 22, METAL_DD, 3),
+            C(50, 20, 9, None, RED, 2.5), L(41, 20, 59, 20, RED, 2), L(50, 11, 50, 29, RED, 2),
+            *[C(70 + i * 7, 48, 2, "#9fd0ff", None, when="p:open") for i in range(3)]]
+
+
 def _generic(text):
     return [R(24, 20, 52, 44, PLASTIC, r=6), T(50, 47, text, 9, "#8f96a3")]
 
@@ -561,6 +610,17 @@ MODELS: dict[str, list[dict]] = {
     "industrial_conveyor": _conveyor(),
     "industrial_crafter": _crafter(),
     "telephone": _telephone(),
+    "tripod_spot_light": _tripod_spot(),
+    "fairy_lights": _fairy(),
+    "christmas_lights": _christmas(),
+    "neon_small": _neon("OPEN", 50, 11),
+    "neon_medium": _neon("OPEN 24/7", 64, 10, "#4ff0ff"),
+    "neon_large": _neon("BAR & GRILL", 84, 10, "#ffb84d"),
+    "neon_medium_animated": _neon(">>>", 64, 14, "#7dff6b", frames=3),
+    "neon_large_animated": _neon("> > > > >", 84, 12, "#ff6b6b", frames=5),
+    "reactive_target": _reactive_target(),
+    "storage_adaptor": _storage_adaptor(),
+    "fluid_switch": _fluid_switch(),
 }
 
 # Short slot names for the model view, where there's less room.
@@ -571,6 +631,13 @@ SHORT_PORTS = {
     "Toggle On": "Toggle", "Inverted Output": "Inv", "Increment": "+1", "Decrement": "-1", "Has Target": "Target",
     "Low Ammo": "Low", "No Ammo": "Empty", "Roll": "Roll", "Reset": "Reset", "Set": "Set", "Toggle": "Toggle",
     "Open": "Open", "Close": "Close",
+    "Electric Output": "Out", "Power Output": "Out", "Fully Charged": "Full", "Root Power 1": "In 1",
+    "Root Power 2": "In 2", "Combined Power Out": "Out", "Power Output 1": "Out 1", "Power Output 2": "Out 2",
+    "Power Output 3": "Out 3", "Increment Counter": "+1", "Decrement Counter": "-1", "Reset Counter": "Reset",
+    "Force Start": "Start", "Force Stop": "Stop", "Invert Mode": "Invert", "Lower": "Lower", "Frame 1": "F1",
+    "Frame 2": "F2", "Frame 3": "F3", "Frame 4": "F4", "Frame 5": "F5", "Call Elevator": "Call", "Toggle Play": "Play",
+    "Turn On": "On", "Turn Off": "Off", "Filter Fail": "Fail", "Filter Pass": "Pass", "Pump Power": "Pump",
+    "Call Passthrough": "Pass",
 }
 
 
@@ -617,6 +684,8 @@ def live_values(node, state) -> dict:
             vals["remaining"] = f"{state.remaining:.0f}" if state.remaining > 0 else "--"
         if d.kind == "clock":
             vals["_ringing"] = state.remaining > 0 and state.status == "on"
+        if d.kind == "monitor":
+            vals["_pulse"] = state.remaining > 0 and state.status == "on"
     if d.kind == "memory":
         vals["stored"] = "ON" if vals.get("stored") else "OFF"
     return vals

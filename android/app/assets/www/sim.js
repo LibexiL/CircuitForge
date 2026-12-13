@@ -172,7 +172,16 @@
       });
       let maxN = 0;
       c.nodes.forEach((_, id) => { const m = /^n(\d+)$/.exec(id); if (m) maxN = Math.max(maxN, +m[1]); });
-      (data.wires || []).forEach(wd => { c.connect(String(wd.from[0]), wd.from[1], String(wd.to[0]), wd.to[1], wd.id ? String(wd.id) : null); });
+      const alias = (nid, port) => {
+        const n = c.nodes.get(nid);
+        if (typeof port !== "string" || !n) return port;
+        const a = (D.portAliases || {})[n.part];
+        return a && a[port] ? a[port] : port;
+      };
+      (data.wires || []).forEach(wd => {
+        const src = String(wd.from[0]), dst = String(wd.to[0]);
+        c.connect(src, alias(src, wd.from[1]), dst, alias(dst, wd.to[1]), wd.id ? String(wd.id) : null);
+      });
       c.wires.forEach((_, id) => { const m = /^w(\d+)$/.exec(id); if (m) maxN = Math.max(maxN, +m[1]); });
       c.next = maxN + 1;
       return c;
@@ -236,6 +245,10 @@
       else if (k === "pad") { p.pressed = !param(n, "pressed"); msg = p.pressed ? "stepped on" : "released"; }
       else if (k === "hbhf") { p.people = +param(n, "people") ? 0 : 1; msg = p.people + " people"; }
       else if (k === "sensor") { p.tripped = !param(n, "tripped"); msg = p.tripped ? "triggered" : "clear"; }
+      else if (k === "monitor") { st.remaining = +param(n, "pulse_time"); msg = "contents changed"; }
+      else if (k === "target") { p.down = !param(n, "down"); msg = p.down ? "knocked down" : "standing"; }
+      else if (k === "machine") { p.on = !param(n, "on"); msg = p.on ? "on" : "off"; }
+      else if (k === "fluidswitch") { p.open = !param(n, "open"); msg = p.open ? "open" : "closed"; }
       else if (k === "seismic") { p.level = +param(n, "level") ? 0 : 2; msg = p.level ? "explosion" : "quiet"; }
       else if (k === "clock") { st.remaining = +param(n, "ring_time"); msg = "ringing"; }
       else if (k === "rf_transmitter") { p.sending = !param(n, "sending"); msg = p.sending ? "sending" : "released"; }
@@ -303,10 +316,14 @@
         let v;
         if (k === "solar") v = this.daytime ? Math.floor(d.max_output * +param(n, "sun") / 100) : 0;
         else if (k === "wind") v = Math.floor(d.max_output * +param(n, "wind") / 100);
-        else if (k === "generator") v = param(n, "running") ? d.max_output : 0;
+        else if (k === "generator") {
+          if (rising(0)) p.running = true;
+          if (rising(1)) p.running = false;
+          v = param(n, "running") ? d.max_output : 0;
+        }
         else if (k === "waterwheel") v = Math.floor(d.max_output * +param(n, "flow") / 100);
-        else v = +param(n, "output");
-        outs[0] = Math.max(0, v);
+        else v = d.max_output;
+        for (let j = 0; j < outs.length; j++) outs[j] = Math.max(0, v);  // Test Generator: full power on each output
         st.status = v > 0 ? "on" : "off";
         st.text = v > 0 ? "Makes " + v + " rW" : (k === "solar" && !this.daytime ? "Night: no sun" : "Making nothing");
       } else if (k === "battery") {
@@ -314,6 +331,7 @@
         if (st.charge >= d.capacity - 0.01) st.charging = Math.min(st.charging, Math.ceil(st.load / 0.8));
         const usable = st.charge >= 0.5;
         outs[0] = usable ? d.max_output : 0;
+        if (outs.length > 1) outs[1] = st.charge >= d.capacity - 0.5 ? 1 : 0;  // Fully Charged signal
         const pct = d.capacity ? 100 * st.charge / d.capacity : 0;
         st.status = st.charging > 0 ? "charging" : (usable ? "on" : "off");
         st.text = usable ? pct.toFixed(0) + "% · " + Math.round(st.charge).toLocaleString("en-US") + " rWm" : "Empty";
@@ -409,6 +427,46 @@
           const mon = d.id === "storage_monitor";
           st.text = hit ? (mon ? "Has items" : "Beam broken") : (mon ? "Empty" : "Beam clear");
         }
+      } else if (k === "monitor") {
+        if (use(d.consumption)) {
+          outs[0] = i0 - d.consumption;
+          const pulsing = st.remaining > 0;
+          outs[1] = pulsing ? i0 - d.consumption : 0;
+          st.status = "on";
+          st.text = pulsing ? "Contents changed" : "Watching";
+        }
+      } else if (k === "target") {
+        if (rising(2)) p.down = true;
+        if (rising(1)) p.down = false;
+        if (use(d.consumption)) {
+          const down = !!param(n, "down");
+          outs[0] = down ? i0 - d.consumption : 0;
+          st.status = "on";
+          st.text = down ? "Knocked down" : "Standing";
+        }
+      } else if (k === "machine") {
+        const names = d.inputs;
+        if (names.includes("Turn On") && rising(names.indexOf("Turn On"))) p.on = true;
+        if (names.includes("Turn Off") && rising(names.indexOf("Turn Off"))) p.on = false;
+        if (names.includes("Toggle") && rising(names.indexOf("Toggle"))) p.on = !param(n, "on");
+        const running = !!param(n, "on");
+        if (running && use(d.consumption)) {
+          st.status = "on";
+          st.text = "Running";
+          if (d.pass_out >= 0) outs[d.pass_out] = i0 - d.consumption;
+          const flt = "filter" in p ? p.filter : "None";
+          if (d.outputs.includes("Filter Pass") && flt === "Matches filter") outs[d.outputs.indexOf("Filter Pass")] = 1;
+          if (d.outputs.includes("Filter Fail") && flt === "Doesn't match") outs[d.outputs.indexOf("Filter Fail")] = 1;
+        } else if (!running) {
+          st.status = "idle";
+          st.text = "Turned off";
+          if (d.pass_out >= 0) outs[d.pass_out] = i0;
+        }
+      } else if (k === "fluidswitch") {
+        if (rising(1)) p.open = !param(n, "open");
+        const open = !!param(n, "open");
+        st.status = open ? "on" : "idle";
+        st.text = (open ? "Open" : "Closed") + (i0 > 0 ? " · pumping" : "");
       } else if (k === "seismic") {
         if (use(d.consumption)) {
           const level = +param(n, "level");
@@ -443,12 +501,13 @@
         }
       } else if (k === "turret" || k === "sam") {
         if (use(d.consumption)) {
-          const aux = i0 - d.consumption;
+          let spare = i0 - d.consumption;
           const flags = [!!param(n, "has_target"), !!param(n, "low_ammo"), !!param(n, "no_ammo")];
-          flags.forEach((f, j) => { outs[j] = f && aux > 0 ? aux : 0; });
-          if (k === "sam") outs[3] = aux;
+          flags.forEach((f, j) => { if (f && spare >= 1) { outs[j] = 1; spare -= 1; } });  // each signal sends 1 rW
+          if (k === "sam") outs[3] = spare;
           st.status = "on";
           st.text = flags[0] ? "Target!" : "Armed";
+          if (k === "sam" && ins[1] > 0) st.text += " · inverted";
         }
       } else if (k === "door") {
         if (use(d.consumption)) {
@@ -465,7 +524,7 @@
       } else if (k === "device") {
         if (use(d.consumption)) {
           st.status = "on";
-          if (d.passthrough) outs[0] = i0 - d.consumption;
+          if (d.pass_out >= 0) outs[d.pass_out] = i0 - d.consumption;
         }
       }
       if (st.status === "under") st.text = "Needs " + d.consumption + ", gets " + i0;
@@ -512,9 +571,11 @@
         const st = this.states[n.id], d = def(n);
         st.load = load[n.id] || 0;
         if (GEN.has(d.kind)) {
-          t.generation += st.outs.length ? st.outs[0] : 0;
-          t.generationMax += d.kind !== "testgen" ? d.max_output : +param(n, "output");
-          if (st.status === "on") st.text = "Makes " + st.outs[0] + " rW · " + Math.min(st.load, st.outs[0]).toFixed(0) + " used";
+          const mult = d.kind === "testgen" ? d.outputs.length : 1;
+          t.generation += st.outs.length ? st.outs[0] * mult : 0;
+          t.generationMax += d.max_output * mult;
+          const made = (st.outs[0] || 0) * mult;
+          if (st.status === "on") st.text = "Makes " + made + " rW · " + Math.min(st.load, made).toFixed(0) + " used";
         } else if (d.kind === "battery") {
           t.charging += st.charging;
           t.batteryOut += st.load;
@@ -697,6 +758,7 @@
       if (d.kind === "battery" && d.capacity) { vals.charge = Math.round(100 * st.charge / d.capacity); vals._level = st.charge / d.capacity; }
       if (d.kind === "timer") vals.remaining = st.remaining > 0 ? st.remaining.toFixed(0) : "--";
       if (d.kind === "clock") vals._ringing = st.remaining > 0 && st.status === "on";
+      if (d.kind === "monitor") vals._pulse = st.remaining > 0 && st.status === "on";
     }
     if (d.kind === "memory") vals.stored = vals.stored ? "ON" : "OFF";
     return vals;

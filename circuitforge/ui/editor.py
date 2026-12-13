@@ -253,6 +253,8 @@ class Inspector(QFrame):
         lay.addSpacing(4)
         lay.addWidget(_section("About"))
         lay.addWidget(_muted(d.description))
+        if d.other_slots:
+            lay.addWidget(_muted("Also has: " + ", ".join(d.other_slots) + ". These aren't power wires, so CircuitForge doesn't wire them."))
         for tip in d.tips:
             lay.addWidget(_muted("Tip: " + tip))
         lay.addStretch(1)

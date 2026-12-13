@@ -113,6 +113,14 @@ class Simulator:
             p["people"] = 0 if int(n.param("people")) else 1; msg = f"{p['people']} people"
         elif k == "sensor":
             p["tripped"] = not bool(n.param("tripped")); msg = "triggered" if p["tripped"] else "clear"
+        elif k == "monitor":
+            st.remaining = float(n.param("pulse_time")); msg = "contents changed"
+        elif k == "target":
+            p["down"] = not bool(n.param("down")); msg = "knocked down" if p["down"] else "standing"
+        elif k == "machine":
+            p["on"] = not bool(n.param("on")); msg = "on" if p["on"] else "off"
+        elif k == "fluidswitch":
+            p["open"] = not bool(n.param("open")); msg = "open" if p["open"] else "closed"
         elif k == "seismic":
             p["level"] = 0 if int(n.param("level")) else 2; msg = "explosion" if p["level"] else "quiet"
         elif k == "clock":
@@ -203,12 +211,17 @@ class Simulator:
             elif k == "wind":
                 v = d.max_output * int(n.param("wind")) // 100
             elif k == "generator":
+                if rising(0):
+                    n.params["running"] = True
+                if rising(1):
+                    n.params["running"] = False
                 v = d.max_output if n.param("running") else 0
             elif k == "waterwheel":
                 v = d.max_output * int(n.param("flow")) // 100
             else:
-                v = int(n.param("output"))
-            outs[0] = max(0, v)
+                v = d.max_output
+            for j in range(nout):  # the Test Generator gives full power on each of its outputs
+                outs[j] = max(0, v)
             st.status = "on" if v > 0 else "off"
             st.text = f"Makes {v} rW" if v > 0 else ("Night: no sun" if k == "solar" and not self.daytime else "Making nothing")
 
@@ -219,6 +232,8 @@ class Simulator:
                 st.charging = min(st.charging, int(-(-st.load // 0.8)))
             usable = st.charge >= 0.5
             outs[0] = d.max_output if usable else 0
+            if nout > 1:
+                outs[1] = 1 if st.charge >= d.capacity - 0.5 else 0  # Fully Charged signal
             pct = 100 * st.charge / d.capacity if d.capacity else 0
             st.status = "charging" if st.charging > 0 else ("on" if usable else "off")
             st.text = f"{pct:.0f}% · {st.charge:,.0f} rWm" if usable else "Empty"
@@ -341,6 +356,57 @@ class Simulator:
                 st.text = ("Has items" if d.id == "storage_monitor" else "Beam broken") if hit else (
                     "Empty" if d.id == "storage_monitor" else "Beam clear")
 
+        elif k == "monitor":
+            if use(d.consumption):
+                outs[0] = i0 - d.consumption
+                pulsing = st.remaining > 0
+                outs[1] = i0 - d.consumption if pulsing else 0
+                st.status = "on"
+                st.text = "Contents changed" if pulsing else "Watching"
+
+        elif k == "target":
+            if rising(2):
+                n.params["down"] = True
+            if rising(1):
+                n.params["down"] = False
+            if use(d.consumption):
+                down = bool(n.param("down"))
+                outs[0] = i0 - d.consumption if down else 0
+                st.status = "on"
+                st.text = "Knocked down" if down else "Standing"
+
+        elif k == "machine":
+            names = d.inputs
+            if "Turn On" in names and rising(names.index("Turn On")):
+                n.params["on"] = True
+            if "Turn Off" in names and rising(names.index("Turn Off")):
+                n.params["on"] = False
+            if "Toggle" in names and rising(names.index("Toggle")):
+                n.params["on"] = not bool(n.param("on"))
+            running = bool(n.param("on"))
+            if running and use(d.consumption):
+                st.status = "on"
+                st.text = "Running"
+                if d.pass_out >= 0:
+                    outs[d.pass_out] = i0 - d.consumption
+                flt = n.param("filter") if "filter" in n.params else "None"
+                if "Filter Pass" in d.outputs and flt == "Matches filter":
+                    outs[d.outputs.index("Filter Pass")] = 1
+                if "Filter Fail" in d.outputs and flt == "Doesn't match":
+                    outs[d.outputs.index("Filter Fail")] = 1
+            elif not running:
+                st.status = "idle"
+                st.text = "Turned off"
+                if d.pass_out >= 0:
+                    outs[d.pass_out] = i0
+
+        elif k == "fluidswitch":
+            if rising(1):
+                n.params["open"] = not bool(n.param("open"))
+            is_open = bool(n.param("open"))
+            st.status = "on" if is_open else "idle"
+            st.text = ("Open" if is_open else "Closed") + (" · pumping" if i0 > 0 else "")
+
         elif k == "seismic":
             if use(d.consumption):
                 level = int(n.param("level"))
@@ -377,14 +443,18 @@ class Simulator:
 
         elif k in ("turret", "sam"):
             if use(d.consumption):
-                aux = i0 - d.consumption
+                spare = i0 - d.consumption
                 flags = [bool(n.param("has_target")), bool(n.param("low_ammo")), bool(n.param("no_ammo"))]
-                for j, f in enumerate(flags):
-                    outs[j] = aux if f and aux > 0 else 0
+                for j, f in enumerate(flags):  # each signal that fires sends 1 rW
+                    if f and spare >= 1:
+                        outs[j] = 1
+                        spare -= 1
                 if k == "sam":
-                    outs[3] = aux
+                    outs[3] = spare
                 st.status = "on"
                 st.text = "Target!" if flags[0] else "Armed"
+                if k == "sam" and ins[1] > 0:
+                    st.text += " · inverted"
 
         elif k == "door":
             if use(d.consumption):
@@ -405,8 +475,8 @@ class Simulator:
         elif k == "device":
             if use(d.consumption):
                 st.status = "on"
-                if d.passthrough:
-                    outs[0] = i0 - d.consumption
+                if d.pass_out >= 0:
+                    outs[d.pass_out] = i0 - d.consumption
 
         if st.status == "under":
             st.text = f"Needs {d.consumption}, gets {i0}"
@@ -480,10 +550,11 @@ class Simulator:
             st, d = self.states[n.id], n.defn
             st.load = load.get(n.id, 0.0)
             if d.kind in C.GENERATOR_KINDS:
-                t.generation += st.outs[0] if st.outs else 0
-                t.generation_max += d.max_output if d.kind != "testgen" else int(n.param("output"))
+                t.generation += st.outs[0] * (len(st.outs) if d.kind == "testgen" else 1) if st.outs else 0
+                t.generation_max += d.max_output * (len(d.outputs) if d.kind == "testgen" else 1)
                 if st.status == "on":
-                    st.text = f"Makes {st.outs[0]} rW · {min(st.load, st.outs[0]):.0f} used"
+                    made = st.outs[0] * (len(st.outs) if d.kind == "testgen" else 1)
+                    st.text = f"Makes {made} rW · {min(st.load, made):.0f} used"
             elif d.kind == "battery":
                 t.charging += st.charging
                 t.battery_out += st.load
@@ -522,7 +593,7 @@ class Simulator:
                         out.append((n.id, f"{n.title}: {src.title} isn't a root source, so it won't combine in game. "
                                           "Wire generators, batteries or other Root Combiners straight in."))
             if d.kind in ("turret", "sam") and st.draw:
-                aux_wired = any(w.src == n.id and w.src_port < 3 for w in wires.values())
+                aux_wired = any(w.src == n.id and w.src_port < 3 for w in wires.values())  # signal outputs
                 if aux_wired and st.ins[0] <= d.consumption:
                     out.append((n.id, f"{n.title}'s signal outputs need {d.consumption + 1} rW; it only gets {st.ins[0]}."))
             if d.kind == "battery" and st.charge < 0.5:

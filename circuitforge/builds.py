@@ -199,37 +199,43 @@ def _builds() -> list[Build]:
     out.append(_finish(b))
 
     b = Build("turret_phone_alert", "Turret Alert to Phone", "Defense",
-              "An Auto Turret that sounds an alarm and pings your phone the moment it gets a target.",
-              ["The Branch gives the turret 12 rW: 10 to run, and 2 for its signal outputs.",
-               "Has Target puts out the 2 leftover rW when the turret locks on.",
-               "That signal runs an Audio Alarm (1 rW), whose Passthrough feeds a Smart Alarm (1 rW).",
-               "Pair the Smart Alarm with the Rust+ app to get a notification."],
-              ["Turret signal outputs need 11 rW or more going into the turret.",
+              "An Auto Turret that sounds an alarm and pings your phone for 20 seconds when it gets a target.",
+              ["The Turret Branch gives the turret 11 rW: 10 to run, and 1 for its Has Target signal.",
+               "When the turret locks on, Has Target sends a 1 rW signal to the Alarm Timer's Toggle On.",
+               "A second Branch powers the Alarm Timer, which runs the Smart Alarm and Audio Alarm for 20 seconds.",
+               "The Smart Alarm (1 rW) passes the rest on to the Audio Alarm (1 rW). Pair the Smart Alarm with the Rust+ app to get a notification."],
+              ["A turret's signal outputs only send 1 rW, enough to trigger a Timer or Memory Cell but not to run a siren as well.",
+               "The Audio Alarm has no output, so it always goes at the end of a line.",
                "Double-click the turret to fake a target."])
     wind = b.add("wind_turbine")
     bat = b.add("battery_large")
-    br = b.add("branch", "Turret Branch", amount=12)
+    br = b.add("branch", "Turret Branch", amount=11)
     tur = b.add("auto_turret")
-    aa = b.add("audio_alarm")
+    br2 = b.add("branch", "Alarm Branch", amount=2)
+    tm = b.add("timer", "Alarm Timer", duration=20)
     sa = b.add("smart_alarm")
+    aa = b.add("audio_alarm")
     light = b.add("search_light")
     b.chain(wind, bat, br)
-    b.wire(br, "Branch Out", tur); b.wire(br, "Power Out", light)
-    b.wire(tur, "Has Target", aa); b.wire(aa, 0, sa)
-    b.checks = [("on", ["Auto Turret"]), ("off", ["Smart Alarm"]),
-                ("act", "Auto Turret"), ("on", ["Audio Alarm", "Smart Alarm"])]
+    b.wire(br, "Branch Out", tur); b.wire(br, "Power Out", br2)
+    b.wire(br2, "Branch Out", tm, "Power In"); b.wire(br2, "Power Out", light)
+    b.wire(tur, "Has Target", tm, "Toggle On")
+    b.wire(tm, 0, sa); b.wire(sa, 0, aa)
+    b.checks = [("on", ["Auto Turret", "Search Light"]), ("off", ["Smart Alarm"]),
+                ("act", "Auto Turret"), ("on", ["Smart Alarm", "Audio Alarm"]),
+                ("act", "Auto Turret"), ("tick", 21), ("off", ["Smart Alarm", "Audio Alarm"])]
     out.append(_finish(b))
 
     b = Build("sam_defense", "SAM Site Air Defense", "Defense",
               "A SAM Site with a warning light that spins up when an aircraft is in range.",
-              ["The Large Battery gives a 27 rW Branch to the SAM Site: 25 to run and 2 for its signal outputs.",
+              ["The Large Battery gives a 26 rW Branch to the SAM Site: 25 to run and 1 for its Has Target signal.",
                "Has Target lights a Siren Light while the SAM is shooting at something.",
                "The rest of the battery's power runs a Search Light."],
               ["A SAM Site is the biggest single draw in most bases (25 rW). A Medium Battery can't run one plus much else.",
                "Double-click the SAM Site to fake a helicopter."])
     wind = b.add("wind_turbine")
     bat = b.add("battery_large")
-    br = b.add("branch", "SAM Branch", amount=27)
+    br = b.add("branch", "SAM Branch", amount=26)
     sam = b.add("sam_site")
     siren = b.add("siren_light")
     search = b.add("search_light")
@@ -244,7 +250,7 @@ def _builds() -> list[Build]:
               "A Seismic Sensor hears explosives, and the lights, siren and phone alert stay on until you reset them.",
               ["A Splitter feeds the Seismic Sensor, the Memory Cell's Power In and a reset Button.",
                "An explosion makes the sensor signal Set on the Memory Cell, which latches on.",
-               "The Memory Cell's Output runs a Siren Light, an Audio Alarm and a Smart Alarm, chained through their Passthroughs.",
+               "The Memory Cell's Output runs a Siren Light and a Smart Alarm, chained through their outputs, and an Audio Alarm at the end (it has no output).",
                "Pressing the Button signals Reset and turns everything off again."],
               ["Without the Memory Cell the alarm would only blip for the moment of the explosion.",
                "Double-click the Seismic Sensor to fake a C4 going off, then double-click it again to go quiet."])
@@ -258,7 +264,7 @@ def _builds() -> list[Build]:
     b.wire(sp, 0, seis); b.wire(seis, 0, mem, "Set")
     b.wire(sp, 1, mem, "Power In")
     b.wire(sp, 2, btn); b.wire(btn, 0, mem, "Reset")
-    b.wire(mem, "Output", siren); b.chain(siren, aa, sa)
+    b.wire(mem, "Output", siren); b.chain(siren, sa, aa)
     b.checks = [("off", ["Siren Light"]), ("act", "Seismic Sensor"), ("on", ["Siren Light", "Audio Alarm", "Smart Alarm"]),
                 ("act", "Seismic Sensor"), ("on", ["Siren Light"]),
                 ("act", "Reset Button"), ("off", ["Siren Light", "Smart Alarm"])]
@@ -268,7 +274,7 @@ def _builds() -> list[Build]:
               "A Laser Detector across a hallway that sets off a siren and flasher when someone walks through.",
               ["A Small Battery charged by a solar panel powers the Laser Detector (1 rW).",
                "While the beam is broken, the detector passes power on.",
-               "That power runs a Flasher Light and an Audio Alarm through their Passthroughs."],
+               "That power runs a Flasher Light, and its Passthrough feeds an Audio Alarm at the end of the line."],
               ["Add a Memory Cell after the detector to keep the alarm going after the intruder has passed.",
                "Double-click the Laser Detector to break the beam."])
     sol = b.add("solar_panel")
@@ -359,9 +365,9 @@ def _builds() -> list[Build]:
     b = Build("counter_lock", "Three-Press Door Lock", "Doors & access",
               "The door only opens after the button has been pressed three times. A second button clears it.",
               ["A Splitter powers the Counter, the press Button and the Clear Button.",
-               "Each press of the first Button signals Increment on the Counter.",
+               "Each press of the first Button signals Increment Counter.",
                "The Counter is set to a target of 3. At 3 it passes power on to the Door Controller.",
-               "The Clear Button signals Reset, putting the count back to 0 and closing the door."],
+               "The Clear Button signals Reset Counter, putting the count back to 0 and closing the door."],
               ["Hide the Clear Button inside so the door locks behind you.",
                "Change the target to make the sequence longer."])
     bat = b.add("battery_small")
@@ -372,12 +378,12 @@ def _builds() -> list[Build]:
     door = b.add("door_controller", "Door")
     b.wire(bat, 0, sp)
     b.wire(sp, 0, cnt, "Power In")
-    b.wire(sp, 1, btn); b.wire(btn, 0, cnt, "Increment")
-    b.wire(sp, 2, clr); b.wire(clr, 0, cnt, "Reset")
+    b.wire(sp, 1, btn); b.wire(btn, 0, cnt, "Increment Counter")
+    b.wire(sp, 2, clr); b.wire(clr, 0, cnt, "Reset Counter")
     b.wire(cnt, 0, door)
     b.checks = [("off", ["Door"]),
-                ("act", "Press Button"), ("tick", 2), ("act", "Press Button"), ("tick", 2), ("off", ["Door"]),
-                ("act", "Press Button"), ("tick", 2), ("on", ["Door"]),
+                ("act", "Press Button"), ("tick", 4), ("act", "Press Button"), ("tick", 4), ("off", ["Door"]),
+                ("act", "Press Button"), ("tick", 4), ("on", ["Door"]),
                 ("act", "Clear Button"), ("off", ["Door"])]
     out.append(_finish(b))
 

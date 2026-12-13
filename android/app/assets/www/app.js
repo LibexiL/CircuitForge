@@ -309,6 +309,7 @@
         d.params.forEach(p => body.append(this.paramField(n, p)));
       }
       body.append(section("About"), h("p", { class: "muted", style: "margin:0" }, d.description));
+      if (d.other_slots.length) body.append(h("p", { class: "muted", style: "margin:6px 0 0" }, "Also has: " + d.other_slots.join(", ") + ". These aren't power wires, so CircuitForge doesn't wire them."));
       d.tips.forEach(t => body.append(h("p", { class: "muted", style: "margin:6px 0 0" }, "Tip: " + t)));
       body.append(h("div", { class: "row", style: "margin-top:16px" },
         h("button", { class: "secondary grow", onclick: () => this.duplicate(nid) }, "Duplicate"),
@@ -595,7 +596,8 @@
     if (p.capacity) { facts.push(["Capacity", fmt(p.capacity) + " rWm"]); facts.push(["Runs 10 rW for", dur(p.capacity / 10)]); }
     if (p.max_charge) facts.push(["Charge input", "up to about " + p.max_charge + " rW"]);
     facts.push(["Inputs", p.inputs.join(", ") || "None"], ["Outputs", p.outputs.join(", ") || "None"]);
-    if (p.passthrough) facts.push(["Passthrough", "passes on what's left after its " + p.consumption + " rW"]);
+    if (p.passthrough) facts.push(["Leftover power", p.outputs[p.pass_out] + " passes on what's left after its " + p.consumption + " rW"]);
+    if (p.other_slots.length) facts.push(["Also has", p.other_slots.join(", ") + " (not power wires)"]);
     const art = h("canvas", { width: 300, height: 240, style: "width:150px;height:120px;display:block;margin:6px auto" });
     openSheet(h("div", null, tag(p.category, p.color), h("h2", null, p.name), art, h("p", { class: "muted" }, p.description),
       ...facts.map(([k, v]) => kv(k, v)),

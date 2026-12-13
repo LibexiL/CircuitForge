@@ -152,7 +152,9 @@ class ReferencePage(QWidget):
         facts.append(("Inputs", ", ".join(p.inputs) or "None"))
         facts.append(("Outputs", ", ".join(p.outputs) or "None"))
         if p.passthrough:
-            facts.append(("Passthrough", f"passes on what's left after its {p.consumption} rW"))
+            facts.append(("Leftover power", f"{p.outputs[p.pass_out]} passes on what's left after its {p.consumption} rW"))
+        if p.other_slots:
+            facts.append(("Also has", ", ".join(p.other_slots) + " (not power wires)"))
         lay.addSpacing(4)
         for k, v in facts:
             r = QHBoxLayout()

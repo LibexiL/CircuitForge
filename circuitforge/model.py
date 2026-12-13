@@ -256,7 +256,12 @@ class Circuit:
             c.add(nd["part"], nd.get("x", 0), nd.get("y", 0), nd.get("label", ""), nd.get("params") or {}, node_id=str(nd["id"]))
         for wd in data.get("wires", []):
             (src, sp), (dst, dp) = wd["from"], wd["to"]
-            c.connect(str(src), sp, str(dst), dp, wire_id=str(wd.get("id")) if wd.get("id") else None)
+            src, dst = str(src), str(dst)
+            if isinstance(sp, str) and src in c.nodes:
+                sp = C.PORT_ALIASES.get(c.nodes[src].part, {}).get(sp, sp)
+            if isinstance(dp, str) and dst in c.nodes:
+                dp = C.PORT_ALIASES.get(c.nodes[dst].part, {}).get(dp, dp)
+            c.connect(src, sp, dst, dp, wire_id=str(wd.get("id")) if wd.get("id") else None)
         return c
 
     def copy(self) -> "Circuit":

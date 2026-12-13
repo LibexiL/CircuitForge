@@ -26,6 +26,7 @@ def part_dict(p: C.Part) -> dict:
     d = dataclasses.asdict(p)
     d["params"] = [dataclasses.asdict(x) for x in p.params]
     d["color"] = p.color
+    d["passthrough"] = p.passthrough
     return d
 
 
@@ -48,6 +49,7 @@ def data() -> dict:
         "parts": [part_dict(p) for p in C.PARTS],
         "models": M.MODELS,
         "shortPorts": M.SHORT_PORTS,
+        "portAliases": C.PORT_ALIASES,
         "libraryCategories": LIBRARY_CATEGORIES,
         "builds": [build_dict(b) for b in BUILDS],
     }
