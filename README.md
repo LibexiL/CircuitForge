@@ -54,6 +54,6 @@ Run the tests with `pip install pytest` and `python -m pytest`.
 ## Releasing
 1. Bump `__version__` in `circuitforge/__init__.py`.
 2. Optionally add `release-notes/vX.Y.Z.md`.
-3. Push a tag (`git tag vX.Y.Z && git push origin vX.Y.Z`), or run the **Build** workflow from the Actions tab with **Publish a release** ticked.
+3. Push to `main`. When the version has no release yet, the build publishes one. (Pushing a `vX.Y.Z` tag, or running the **Build** workflow with **Publish a release** ticked, also works.)
 
 GitHub Actions runs the tests on Windows, builds the exe with PyInstaller, wraps it in an Inno Setup installer, checks that it installs silently, and publishes the release. ForgeHub then offers the update.
