@@ -25,6 +25,7 @@ class Build:
     checks: list[tuple] = field(default_factory=list)
     circuit: Circuit = field(default_factory=Circuit)
     feedback: set = field(default_factory=set)   # wires that loop back, left out of the layout
+    positions: dict = field(default_factory=dict)  # hand placement on the desktop: title -> (column, y)
 
     # ---- building helpers ----
     def add(self, part: str, label: str = "", **params) -> Node:
@@ -51,6 +52,9 @@ def _finish(b: Build) -> Build:
     b.circuit.name = b.name
     b.circuit.description = b.summary
     b.circuit.auto_layout(skip=b.feedback)
+    for title, (col, y) in b.positions.items():
+        n = b.circuit.find(title)
+        n.x, n.y = col * 250.0, float(y)
     return b
 
 
@@ -449,6 +453,120 @@ def _builds() -> list[Build]:
     b.wire(s1, 0, rc, 0); b.wire(s2, 0, rc, 1)
     b.chain(rc, bat, sw, h1, h2, l1, l2)
     b.checks = [("on", ["Electric Heater 1", "Electric Heater 2", "Ceiling Light 2"])]
+    out.append(_finish(b))
+
+    STAGES = 20     # stage 20 is the grand finale
+    GAP = 15        # seconds between stages
+    SHOW = 315      # master timer: how long the show rail stays powered
+    b = Build("fireworks_show", "Fireworks Show (20 stages + grand finale)", "Lights & automation",
+              f"Press your RF remote and {STAGES - 1} stages fire {GAP} seconds apart, then a 9-igniter grand finale "
+              f"at {(STAGES - 1) * GAP // 60}:{(STAGES - 1) * GAP % 60:02d}. Runs on wind power.",
+              ["Two Wind Turbines each charge a Large Battery. The Show Battery powers the fireworks; the Control Battery runs the start signal and the timers.",
+               "Your handheld RF Transmitter (frequency 1221) is the start button. The Remote Receiver at base hears it and powers the RF Broadcaster, which sends the start signal on 2026.",
+               "The Launch Receiver (2026) hears the broadcast. Start Branch C sends 1 rW to start the Master Timer and the rest down the START rail.",
+               f"The Master Timer ({SHOW} s) powers the SHOW rail for the length of the show. Each SHOW rail branch gives its stage 2 rW.",
+               "The START rail (1 rW per branch) starts every stage timer at the same moment, and the POWER rail (1 rW per branch) keeps each timer running.",
+               f"Each stage timer holds its Blocker shut. Stage 2 waits {GAP} s, stage 3 waits {2 * GAP} s, and so on, so the stages go off one after another {GAP} seconds apart. Stage 1 has no timer and fires straight away.",
+               f"Stage {STAGES} is the grand finale: its Blocker feeds a Splitter into three more Splitters and 9 Igniters, all lit at once.",
+               f"At {SHOW} s the Master Timer stops, the SHOW rail goes dead and every Igniter shuts off."],
+              ["Fireworks are used up when they launch. Load each stage with the fireworks you want in that burst; its Igniter lights everything next to it at once. The finale's 9 Igniters can light a big cluster.",
+               "In Rust the handheld remote is itself a transmitter, so the Remote Receiver and RF Broadcaster relay its press to the launch rig on 2026. Set your remote to 1221.",
+               f"Want slower stages? Change each stage timer to (stage - 1) x your gap, and make the Master Timer a few seconds longer than the last stage.",
+               "Press the remote again after the show to run it again (after reloading the fireworks).",
+               "In CircuitForge, double-click the Show Remote twice (press, release) to start it, and watch the stages light up left to right."])
+    wt_show, wt_ctrl = b.add("wind_turbine", "Wind Turbine 1"), b.add("wind_turbine", "Wind Turbine 2")
+    bat_show = b.add("battery_large", "Show Battery")
+    bat_ctrl = b.add("battery_large", "Control Battery")
+    master = b.add("timer", "Master Timer", duration=SHOW)
+    remote = b.add("rf_transmitter", "Show Remote", frequency=1221)
+    br_remote = b.add("branch", "Remote Branch", amount=5)
+    rx_remote = b.add("rf_receiver", "Remote Receiver", frequency=1221)
+    bc = b.add("rf_broadcaster", "RF Broadcaster", frequency=2026)
+    br_launch = b.add("branch", "Launch Branch", amount=25)
+    rx_launch = b.add("rf_receiver", "Launch Receiver", frequency=2026)
+    br_c = b.add("branch", "Start Branch C", amount=1)
+    b.wire(wt_show, 0, bat_show); b.wire(wt_ctrl, 0, bat_ctrl)
+    b.wire(bat_show, "Power Output", master, "Power In")
+    b.wire(bat_ctrl, "Power Output", br_remote)
+    b.wire(br_remote, "Branch Out", rx_remote); b.wire(rx_remote, 0, bc)
+    b.wire(br_remote, "Power Out", br_launch)
+    b.wire(br_launch, "Branch Out", rx_launch); b.wire(rx_launch, 0, br_c)
+    b.wire(br_c, "Branch Out", master, "Toggle On")
+    show_feed, start_feed, power_feed = (master, 0), (br_c, "Power Out"), (br_launch, "Power Out")
+    for k in range(1, STAGES + 1):
+        last = k == STAGES
+        if last:
+            show_out = show_feed                      # the finale takes what's left of the SHOW rail
+        else:
+            sb = b.add("branch", f"Show Rail {k}", amount=2)
+            b.wire(show_feed[0], show_feed[1], sb)
+            show_out, show_feed = (sb, "Branch Out"), (sb, "Power Out")
+        if k == 1:
+            ig = b.add("igniter", "Stage 1 Igniter")
+            b.wire(show_out[0], show_out[1], ig)
+            continue
+        if last:
+            start_out, power_out = start_feed, power_feed
+        else:
+            st = b.add("branch", f"Start Rail {k}", amount=1)
+            pw = b.add("branch", f"Power Rail {k}", amount=1)
+            b.wire(start_feed[0], start_feed[1], st); b.wire(power_feed[0], power_feed[1], pw)
+            start_out, start_feed = (st, "Branch Out"), (st, "Power Out")
+            power_out, power_feed = (pw, "Branch Out"), (pw, "Power Out")
+        tm = b.add("timer", f"Stage {k} Timer", duration=(k - 1) * GAP)
+        blk = b.add("blocker", f"Stage {k} Blocker")
+        b.wire(power_out[0], power_out[1], tm, "Power In")
+        b.wire(start_out[0], start_out[1], tm, "Toggle On")
+        b.wire(show_out[0], show_out[1], blk, "Power In")
+        b.wire(tm, 0, blk, "Block Passthrough")
+        if not last:
+            b.wire(blk, 0, b.add("igniter", f"Stage {k} Igniter"))
+        else:
+            fs = b.add("splitter", "Finale Splitter")
+            b.wire(blk, 0, fs)
+            for j in range(3):
+                sub = b.add("splitter", f"Finale Splitter {'ABC'[j]}")
+                b.wire(fs, j, sub)
+                for i in range(3):
+                    b.wire(sub, i, b.add("igniter", f"Finale Igniter {j * 3 + i + 1}"))
+
+    # layout like a rail diagram: stage columns left to right, rails along the bottom
+    col = lambda k: 3 + k
+    b.positions = {
+        "Wind Turbine 1": (0, 450), "Show Battery": (1, 450), "Master Timer": (2, 450),
+        "Launch Receiver": (2, 600), "Start Branch C": (3, 600),
+        "Wind Turbine 2": (0, 750), "Control Battery": (1, 750), "Remote Branch": (2, 750), "Launch Branch": (3, 750),
+        "Show Remote": (1, 900), "Remote Receiver": (2, 900), "RF Broadcaster": (3, 900),
+        "Stage 1 Igniter": (col(1), 0),
+        "Finale Splitter": (col(STAGES), 0),
+    }
+    for k in range(1, STAGES + 1):
+        c = col(k)
+        if k < STAGES:
+            b.positions[f"Show Rail {k}"] = (c, 450)
+            b.positions[f"Stage {k} Igniter"] = (c, 0)
+        if k > 1:
+            b.positions.update({f"Stage {k} Timer": (c, 300), f"Stage {k} Blocker": (c, 150)})
+        if 1 < k < STAGES:
+            b.positions.update({f"Start Rail {k}": (c, 600), f"Power Rail {k}": (c, 750)})
+    for j in range(3):
+        b.positions[f"Finale Splitter {'ABC'[j]}"] = (col(STAGES) - 4 + 4 * j, -170)
+    for i in range(9):
+        b.positions[f"Finale Igniter {i + 1}"] = (col(STAGES) - 3 + 4 * (i // 3) + i % 3, -340)
+
+    def stages(*ks):
+        return [f"Stage {k} Igniter" for k in ks]
+    finale = [f"Finale Igniter {i}" for i in range(1, 10)]
+    every = stages(*range(1, STAGES)) + finale
+    b.checks = [("off", every),
+                ("act", "Show Remote"), ("act", "Show Remote"),        # press and release
+                ("on", stages(1)), ("off", stages(*range(2, STAGES)) + finale),
+                ("tick", GAP), ("on", stages(1, 2)), ("off", stages(*range(3, STAGES)) + finale),
+                ("tick", GAP), ("on", stages(1, 2, 3)), ("off", stages(4, 19) + finale),
+                ("tick", GAP * 15), ("on", stages(*range(1, 19))), ("off", stages(19) + finale),
+                ("tick", GAP), ("on", stages(*range(1, 20))), ("off", finale),
+                ("tick", GAP), ("on", every),
+                ("tick", SHOW - (STAGES - 1) * GAP), ("off", every)]
     out.append(_finish(b))
 
     b = Build("smart_switch_base", "Phone-Controlled Base", "Lights & automation",

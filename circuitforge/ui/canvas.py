@@ -397,7 +397,7 @@ class CircuitScene(QGraphicsScene):
         self._press_positions: dict[str, QPointF] = {}
         self.view_mode = "panels"
         self.setBackgroundBrush(QColor(theme.CANVAS))
-        self.setSceneRect(-4000, -4000, 8000, 8000)
+        self.setSceneRect(-20000, -20000, 40000, 40000)
 
     # ------------------------------------------------------------------ load / refresh
     def load(self, circuit: Circuit, sim: Simulator | None) -> None:

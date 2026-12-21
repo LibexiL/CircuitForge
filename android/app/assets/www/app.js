@@ -497,7 +497,7 @@
     }).filter(Boolean);
   }
   const WRAP = 2;  // phone layouts: two columns per band
-  const libEntries = D.builds.map(b => ({ key: b.id, name: b.name, category: b.category, summary: b.summary, build: b, circuit: CF.buildCircuit(b, WRAP) }));
+  const libEntries = D.builds.map(b => ({ key: b.id, name: b.name, category: b.category, summary: b.summary, build: b, circuit: CF.buildCircuit(b, b.manual ? 0 : WRAP) }));
   function stats(c) {
     const sim = new CF.Simulator(c.copy(), true, 1);
     let draw = 0;

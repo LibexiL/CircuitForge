@@ -34,7 +34,7 @@ def build_dict(b) -> dict:
     return {
         "id": b.id, "name": b.name, "category": b.category, "summary": b.summary,
         "steps": b.steps, "notes": b.notes, "checks": [list(c) for c in b.checks],
-        "circuit": b.circuit.to_dict(), "feedback": sorted(b.feedback),
+        "circuit": b.circuit.to_dict(), "feedback": sorted(b.feedback), "manual": bool(b.positions),
     }
 
 
